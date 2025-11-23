@@ -3,7 +3,7 @@ import { scraper } from '@/lib/scraper';
 
 export async function POST(request: NextRequest) {
   try {
-    const { url, mode, targetFields } = await request.json();
+    const { url, mode, prompt, targetFields } = await request.json();
 
     if (!url || !mode) {
       return NextResponse.json(
@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
     const result = await scraper.scrape({
       url,
       mode,
-      targetFields,
+      prompt,
+      targetFields, // 保留兼容性
     });
 
     return NextResponse.json(result);

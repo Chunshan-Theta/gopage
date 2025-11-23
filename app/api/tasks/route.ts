@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { url, name, mode, targetFields } = body;
+    const { url, name, mode, prompt, targetFields } = body;
 
     if (!url || !mode) {
       return NextResponse.json(
@@ -41,7 +41,8 @@ export async function POST(request: NextRequest) {
         url,
         name: name || url,
         mode,
-        targetFields,
+        prompt,
+        targetFields, // 保留兼容性
         status: 'pending',
         ethicsCheck: true,
       },

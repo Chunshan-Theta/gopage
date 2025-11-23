@@ -29,7 +29,13 @@ export default function VisualSelector({
     // 监听来自 iframe 的消息
     const handleMessage = (event: MessageEvent) => {
       if (event.data.type === 'SELECTOR_COMPLETE') {
-        onComplete(event.data.data);
+        console.log('收到選擇器數據:', event.data.data);
+        setLoading(true);
+        
+        // 延迟关闭以显示反馈
+        setTimeout(() => {
+          onComplete(event.data.data);
+        }, 300);
       }
     };
 
@@ -153,7 +159,7 @@ export default function VisualSelector({
               src={iframeUrl}
               onLoad={handleIframeLoad}
               className="w-full h-full border-0"
-              sandbox="allow-scripts allow-same-origin"
+              sandbox="allow-scripts allow-same-origin allow-modals"
               title="Visual Selector"
             />
           )}

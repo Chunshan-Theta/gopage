@@ -36,7 +36,8 @@ export async function POST(
     const result = await scraper.scrape({
       url: task.url,
       mode: task.mode as 'single' | 'list' | 'api',
-      targetFields: task.targetFields as Record<string, string>,
+      prompt: (task as any).prompt as string | undefined,
+      targetFields: task.targetFields as Record<string, string>, // 保留兼容性
     });
 
     // 更新執行記錄

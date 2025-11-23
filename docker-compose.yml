@@ -31,6 +31,7 @@ services:
       - DATABASE_URL=postgresql://gopage:gopage123@postgres:5432/gopage?schema=public
       - NODE_ENV=production
       - PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine-linux-musl-arm64-openssl-3.0.x.so.node
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

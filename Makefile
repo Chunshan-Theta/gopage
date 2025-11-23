@@ -22,7 +22,8 @@ help:
 	@echo ""
 	@echo "資料庫命令："
 	@echo "  make db-studio     - 開啟 Prisma Studio"
-	@echo "  make db-migrate    - 執行資料庫遷移"
+	@echo "  make db-migrate         - 執行資料庫遷移 (開發環境)"
+	@echo "  make db-migrate-deploy  - 執行資料庫遷移 (生產環境/Docker)"
 	@echo "  make db-generate   - 生成 Prisma Client"
 	@echo "  make db-push       - 推送 schema 到資料庫"
 	@echo "  make db-shell      - 進入 PostgreSQL shell"
@@ -101,8 +102,19 @@ db-studio:
 	npx prisma studio
 
 db-migrate:
-	@echo "🔄 執行資料庫遷移..."
+	@echo "🔄 執行資料庫遷移 (開發環境，會創建新的 migration)..."
 	npx prisma migrate dev
+
+db-migrate-deploy:
+	@echo "🔄 執行生產環境資料庫遷移..."
+	@if docker-compose ps app | grep -q "Up"; then \
+		echo "✅ 容器運行中，在容器內執行遷移..."; \
+		docker-compose exec app npx prisma@5 migrate deploy; \
+	else \
+		echo "⚠️  容器未運行，嘗試使用本地 Prisma 5..."; \
+		npx prisma@5 migrate deploy || \
+		(echo "❌ 遷移失敗，請先啟動容器: make up"; exit 1); \
+	fi
 
 db-generate:
 	@echo "⚙️  生成 Prisma Client..."
