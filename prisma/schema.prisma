@@ -1,0 +1,56 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ScrapingTask {
+  id          String   @id @default(cuid())
+  url         String
+  name        String?
+  status      String   // pending, running, completed, failed
+  mode        String   // single, list, api
+  ethicsCheck Boolean  @default(false)
+  
+  // 資料收集目標
+  targetFields Json?
+  
+  // 結果
+  results      Json?
+  error        String?
+  
+  // 排程相關
+  isScheduled  Boolean  @default(false)
+  scheduleType String?  // daily, hourly, monthly
+  lastRun      DateTime?
+  nextRun      DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  executions  Execution[]
+}
+
+model Execution {
+  id            String   @id @default(cuid())
+  taskId        String
+  task          ScrapingTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  status        String   // running, completed, failed
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  
+  results       Json?
+  error         String?
+  itemsScraped  Int      @default(0)
+  
+  createdAt     DateTime @default(now())
+}
+

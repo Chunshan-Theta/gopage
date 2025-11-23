@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gopage-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gopage
+      POSTGRES_PASSWORD: gopage123
+      POSTGRES_DB: gopage
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - gopage-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gopage"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gopage-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://gopage:gopage123@postgres:5432/gopage?schema=public
+      - NODE_ENV=production
+      - PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine-linux-musl-arm64-openssl-3.0.x.so.node
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - gopage-network
+    command: sh -c "npx prisma@5 migrate deploy && node server.js"
+
+networks:
+  gopage-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+    driver: local
