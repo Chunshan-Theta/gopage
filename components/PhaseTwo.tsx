@@ -1,16 +1,31 @@
 'use client';
 
 import { useState } from 'react';
-import { FileText, List, Code, Play, Loader2, Sparkles } from 'lucide-react';
+import { FileText, List, Code, Play, Loader2, Sparkles, Plus, X, ChevronDown, ChevronUp, Settings } from 'lucide-react';
 
 interface PhaseTwoProps {
   url: string;
   onComplete: (taskId: string) => void;
 }
 
+interface Field {
+  name: string;
+  example: string;
+}
+
+const PRESET_FIELDS: Field[] = [
+  { name: '標題', example: '文章標題' },
+  { name: '連結', example: 'https://example.com/article' },
+  { name: '日期', example: '2025/10/31' },
+  { name: '作者', example: '作者名稱' },
+  { name: '標籤', example: '科技,AI,創新' },
+];
+
 export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
   const [selectedMode, setSelectedMode] = useState<'single' | 'list' | 'api' | null>(null);
+  const [fields, setFields] = useState<Field[]>([]);
   const [prompt, setPrompt] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [loading, setLoading] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
 
@@ -21,18 +36,6 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
       description: '分析單篇連結的內容',
       icon: FileText,
       color: 'blue',
-      defaultPrompt: `請訪問並分析以下網頁，提取以下欄位的資訊：標題、內容、作者、日期
-
-# 輸出要求
-- 使用繁體中文
-- 以 CSV 格式輸出，第一行為欄位名稱，第二行為數據
-- CSV 格式範例：
-標題,內容,作者,日期
-"文章標題","文章內容...","作者名稱","2025/10/31"
-- 如果某個欄位無法找到，請留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`,
     },
     {
       id: 'list' as const,
@@ -40,22 +43,6 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
       description: '抓取列表或全站內容',
       icon: List,
       color: 'green',
-      defaultPrompt: `請訪問以下網頁，提取列表中的所有項目。
-
-每個列表項目需要提取以下欄位：標題、連結、日期
-
-# 輸出要求
-- 使用繁體中文
-- 以 CSV 格式輸出，第一行為欄位名稱，後續每行為一個列表項目的數據
-- CSV 格式範例：
-標題,連結,日期
-"文章標題1","https://example.com/article1","2025/10/31"
-"文章標題2","https://example.com/article2","2025/09/30"
-- 如果某個欄位無法找到，請留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 盡可能提取所有列表項目
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`,
     },
     {
       id: 'api' as const,
@@ -63,7 +50,58 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
       description: '直接從 API 獲取數據',
       icon: Code,
       color: 'purple',
-      defaultPrompt: `請訪問以下 API 端點，獲取並解析返回的數據。
+    },
+  ];
+
+  // 生成 prompt
+  const generatePrompt = (): string => {
+    if (prompt.trim() && showAdvanced) {
+      // 如果用户手动编辑了 prompt，使用自定义 prompt
+      return `${prompt}\n\n目標網址: ${url}`;
+    }
+
+    // 根据模式和字段自动生成 prompt
+    const fieldNames = fields.map(f => f.name).join('、');
+    const fieldExamples = fields.map(f => `"${f.example}"`).join(',');
+
+    if (selectedMode === 'single') {
+      return `請訪問並分析以下網頁，提取以下欄位的資訊：${fieldNames || '標題、內容、作者、日期'}
+
+目標網址: ${url}
+
+# 輸出要求
+- 使用繁體中文
+- 以 CSV 格式輸出，第一行為欄位名稱，第二行為數據
+- CSV 格式範例：
+${fieldNames || '標題,內容,作者,日期'}
+${fieldExamples || '"文章標題","文章內容...","作者名稱","2025/10/31"'}
+- 如果某個欄位無法找到，請留空
+- 確保所有網址都是正確且可訪問的
+- 輸出要完整且準確，不要產生幻覺內容
+- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
+    } else if (selectedMode === 'list') {
+      return `請訪問以下網頁，提取列表中的所有項目。
+
+目標網址: ${url}
+
+每個列表項目需要提取以下欄位：${fieldNames || '標題、連結、日期'}
+
+# 輸出要求
+- 使用繁體中文
+- 以 CSV 格式輸出，第一行為欄位名稱，後續每行為一個列表項目的數據
+- CSV 格式範例：
+${fieldNames || '標題,連結,日期'}
+${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'}
+"文章標題2","https://example.com/article2","2025/09/30"
+- 如果某個欄位無法找到，請留空
+- 確保所有網址都是正確且可訪問的
+- 輸出要完整且準確，不要產生幻覺內容
+- 盡可能提取所有列表項目
+- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
+    } else if (selectedMode === 'api') {
+      return `請訪問以下 API 端點，獲取並解析返回的數據。
+
+目標網址: ${url}
 
 # 輸出要求
 - 使用繁體中文
@@ -72,19 +110,54 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
 - 如果 API 返回的是陣列，每個元素為一行
 - 如果 API 返回的是物件，轉換為單行 CSV
 - 確保數據完整且準確
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`,
-    },
-  ];
+- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
+    }
+
+    return '';
+  };
 
   const handleModeSelect = (mode: typeof modes[0]) => {
     setSelectedMode(mode.id);
-    if (!prompt || prompt.trim() === '') {
-      setPrompt(mode.defaultPrompt);
+    // 如果是列表模式，默认添加常用字段
+    if (mode.id === 'list' && fields.length === 0) {
+      setFields([
+        { name: '標題', example: '文章標題' },
+        { name: '連結', example: 'https://example.com/article' },
+        { name: '日期', example: '2025/10/31' },
+      ]);
+    } else if (mode.id === 'single' && fields.length === 0) {
+      setFields([
+        { name: '標題', example: '文章標題' },
+        { name: '內容', example: '文章內容摘要...' },
+        { name: '作者', example: '作者名稱' },
+        { name: '日期', example: '2025/10/31' },
+      ]);
     }
   };
 
+  const addField = (field: Field) => {
+    // 检查是否已存在
+    if (fields.some(f => f.name === field.name)) {
+      return;
+    }
+    setFields([...fields, { ...field }]);
+  };
+
+  const removeField = (index: number) => {
+    setFields(fields.filter((_, i) => i !== index));
+  };
+
+  const updateField = (index: number, updates: Partial<Field>) => {
+    const newFields = [...fields];
+    newFields[index] = { ...newFields[index], ...updates };
+    setFields(newFields);
+  };
+
   const handlePreview = async () => {
-    if (!selectedMode || !prompt.trim()) return;
+    if (!selectedMode) return;
+
+    const finalPrompt = generatePrompt();
+    if (!finalPrompt.trim()) return;
 
     setLoading(true);
     try {
@@ -94,13 +167,12 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
         body: JSON.stringify({
           url,
           mode: selectedMode,
-          prompt: prompt.trim(),
+          prompt: finalPrompt.trim(),
         }),
       });
 
       const result = await response.json();
       if (result.success) {
-        // 使用整个 result 对象，包含 metadata 和 llmResponse
         setPreviewData(result);
       } else {
         alert(`預覽失敗: ${result.error}`);
@@ -114,7 +186,10 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
   };
 
   const handleExecute = async () => {
-    if (!selectedMode || !prompt.trim()) return;
+    if (!selectedMode) return;
+
+    const finalPrompt = generatePrompt();
+    if (!finalPrompt.trim()) return;
 
     setLoading(true);
     try {
@@ -124,7 +199,7 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
         body: JSON.stringify({
           url,
           mode: selectedMode,
-          prompt: prompt.trim(),
+          prompt: finalPrompt.trim(),
           name: `${url} - ${selectedMode}`,
         }),
       });
@@ -193,59 +268,175 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
         </div>
 
         {selectedMode && (
-          <div className="mb-8">
-            <div className="flex items-center gap-2 mb-4">
-              <Sparkles className="text-purple-600" size={20} />
-              <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-300">
-                設定 Prompt 指令
-            </h3>
-            </div>
-            <div className="space-y-4">
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="輸入你的 prompt 指令..."
-                rows={12}
-                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg 
-                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white
-                         focus:ring-2 focus:ring-blue-500 focus:border-transparent
-                         font-mono text-sm"
-              />
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                <p className="text-sm text-blue-800 dark:text-blue-200">
-                  <strong>💡 提示：</strong>
-                  {selectedMode === 'single' && ' 你可以指定要提取的欄位，例如：標題、內容、作者、日期等'}
-                  {selectedMode === 'list' && ' 你可以指定列表項目的欄位，例如：標題、連結、日期、描述等'}
-                  {selectedMode === 'api' && ' 你可以指定要解析的 API 數據結構'}
+          <>
+            {/* 字段选择器 */}
+            <div className="mb-8">
+              <h3 className="text-lg font-semibold mb-4 text-gray-700 dark:text-gray-300">
+                選擇要採集的欄位
+              </h3>
+              
+              {/* 预设字段按钮 */}
+              <div className="mb-4">
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+                  點擊下方按鈕快速添加常用欄位：
                 </p>
-                <p className="text-sm text-blue-700 dark:text-blue-300 mt-2">
-                  <strong>範例：</strong>「請提取所有文章的標題、連結和發布日期，並以 CSV 格式輸出」
-                </p>
+                <div className="flex flex-wrap gap-2">
+                  {PRESET_FIELDS.map((field) => (
+                    <button
+                      key={field.name}
+                      onClick={() => addField(field)}
+                      disabled={fields.some(f => f.name === field.name)}
+                      className="px-4 py-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 
+                               rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50 
+                               disabled:opacity-50 disabled:cursor-not-allowed 
+                               transition-colors text-sm font-medium"
+                    >
+                      <Plus size={16} className="inline mr-1" />
+                      {field.name}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => addField({ name: '', example: '' })}
+                    className="px-4 py-2 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 
+                             rounded-lg hover:bg-purple-200 dark:hover:bg-purple-900/50 
+                             transition-colors text-sm font-medium border-2 border-dashed border-purple-300 dark:border-purple-700"
+                  >
+                    <Plus size={16} className="inline mr-1" />
+                    自訂欄位
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
 
-        <div className="flex gap-4">
-          <button
-            onClick={handlePreview}
-            disabled={loading || !selectedMode || !prompt.trim()}
-            className="flex-1 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 
-                     disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
-            預覽
-          </button>
-          <button
-            onClick={handleExecute}
-            disabled={loading || !selectedMode || !prompt.trim()}
-            className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 
-                     disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
-            執行歸檔
-          </button>
-        </div>
+              {/* 已选择的字段列表 */}
+              {fields.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    已選擇的欄位（可編輯範例值）：
+                  </p>
+                  {fields.map((field, index) => (
+                    <div
+                      key={index}
+                      className="flex gap-3 items-center p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
+                    >
+                      <div className="flex-1">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                          欄位名稱
+                        </label>
+                        <input
+                          type="text"
+                          value={field.name}
+                          onChange={(e) => updateField(index, { name: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg 
+                                   bg-white dark:bg-gray-700 text-gray-900 dark:text-white
+                                   focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                          placeholder="欄位名稱"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                          範例值
+                        </label>
+                        <input
+                          type="text"
+                          value={field.example}
+                          onChange={(e) => updateField(index, { example: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg 
+                                   bg-white dark:bg-gray-700 text-gray-900 dark:text-white
+                                   focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                          placeholder="範例值"
+                        />
+                      </div>
+                      <button
+                        onClick={() => removeField(index)}
+                        className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 
+                                 rounded-lg transition-colors mt-6"
+                        title="移除欄位"
+                      >
+                        <X size={20} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {fields.length === 0 && (
+                <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                  <p>請點擊上方按鈕添加要採集的欄位</p>
+                </div>
+              )}
+            </div>
+
+            {/* 进阶设定（可折叠） */}
+            <div className="mb-8">
+              <button
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                className="w-full flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 
+                         rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-100 
+                         dark:hover:bg-gray-700 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <Settings className="text-gray-600 dark:text-gray-400" size={20} />
+                  <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-300">
+                    進階設定
+                  </h3>
+                </div>
+                {showAdvanced ? (
+                  <ChevronUp className="text-gray-600 dark:text-gray-400" size={20} />
+                ) : (
+                  <ChevronDown className="text-gray-600 dark:text-gray-400" size={20} />
+                )}
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-4 space-y-4">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Sparkles className="text-purple-600" size={20} />
+                    <h4 className="text-md font-semibold text-gray-700 dark:text-gray-300">
+                      自訂 Prompt 指令
+                    </h4>
+                  </div>
+                  <textarea
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="輸入你的 prompt 指令（留空則使用自動生成的 prompt）..."
+                    rows={12}
+                    className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg 
+                             bg-white dark:bg-gray-700 text-gray-900 dark:text-white
+                             focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                             font-mono text-sm"
+                  />
+                  <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                    <p className="text-sm text-blue-800 dark:text-blue-200">
+                      <strong>💡 提示：</strong>
+                      如果留空，系統會根據您選擇的欄位自動生成 prompt。您也可以在此處輸入自訂的 prompt 來覆蓋自動生成的內容。
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-4">
+              <button
+                onClick={handlePreview}
+                disabled={loading || !selectedMode || fields.length === 0}
+                className="flex-1 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 
+                         disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
+                預覽
+              </button>
+              <button
+                onClick={handleExecute}
+                disabled={loading || !selectedMode || fields.length === 0}
+                className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 
+                         disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
+                執行歸檔
+              </button>
+            </div>
+          </>
+        )}
 
         {previewData && (
           <div className="mt-6 space-y-4">
@@ -367,10 +558,10 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
             {/* 兼容性：如果没有新结构，显示旧格式 */}
             {!previewData.metadata && !previewData.llmResponse && (
               <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
-            <h4 className="font-medium mb-2 text-gray-700 dark:text-gray-300">預覽結果：</h4>
+                <h4 className="font-medium mb-2 text-gray-700 dark:text-gray-300">預覽結果：</h4>
                 <pre className="text-sm text-gray-600 dark:text-gray-400 overflow-auto max-h-96">
-              {JSON.stringify(previewData, null, 2)}
-            </pre>
+                  {JSON.stringify(previewData, null, 2)}
+                </pre>
               </div>
             )}
           </div>
