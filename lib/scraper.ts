@@ -62,6 +62,7 @@ export class Scraper {
             },
           ],
           input: prompt,
+          max_tokens: 16384, // 增加輸出長度限制，避免內容被截斷
         },
         {
           headers: {
