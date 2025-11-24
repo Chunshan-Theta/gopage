@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
       include: {
         executions: {
           orderBy: { createdAt: 'desc' },
-          take: 1,
+          take: 1, // 只取最新的执行记录
         },
       },
     });

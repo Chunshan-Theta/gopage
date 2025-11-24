@@ -36,9 +36,17 @@ export default function Home() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 py-12 px-4">
       <div className="max-w-6xl mx-auto">
         <header className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
-            GoPage
-          </h1>
+          <div className="flex items-center justify-center gap-4 mb-4">
+            <h1 className="text-4xl font-bold text-gray-900 dark:text-white">
+              GoPage
+            </h1>
+            <a
+              href="/jobs"
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+            >
+              Job 儀表板
+            </a>
+          </div>
           <p className="text-gray-600 dark:text-gray-400">
             智能網頁爬蟲平台
           </p>

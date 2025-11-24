@@ -40,6 +40,15 @@ export async function POST(
       targetFields: task.targetFields as Record<string, string>, // 保留兼容性
     });
 
+    // 构建 job 数据
+    const jobData = {
+      prompt: (task as any).prompt || '',
+      apiResponse: result.metadata?.rawResponse || null,
+      llmResponse: result.llmResponse?.rawText || null,
+      parsedResponse: result.llmResponse?.parsedCsv || result.llmResponse?.parsedTxt || result.llmResponse?.parsedData || null,
+      metadata: result.metadata || null,
+    };
+
     // 更新執行記錄
     await prisma.execution.update({
       where: { id: execution.id },
@@ -48,6 +57,7 @@ export async function POST(
         results: result.data,
         error: result.error,
         itemsScraped: result.itemsScraped || 0,
+        jobData: jobData,
         completedAt: new Date(),
       },
     });
@@ -59,6 +69,7 @@ export async function POST(
         status: result.success ? 'completed' : 'failed',
         results: result.data,
         error: result.error,
+        jobData: jobData,
       },
     });
 

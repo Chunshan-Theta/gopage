@@ -16,7 +16,7 @@ model ScrapingTask {
   url         String
   name        String?
   status      String // pending, running, completed, failed
-  mode        String // single, list, api
+  mode        String // single, list
   ethicsCheck Boolean @default(false)
 
   // 資料收集目標
@@ -26,6 +26,9 @@ model ScrapingTask {
   // 結果
   results Json?
   error   String?
+
+  // Job 記錄：完整執行資訊
+  jobData Json? // 存儲完整的 job 資訊：{ prompt, apiResponse, llmResponse, parsedResponse }
 
   // 排程相關
   isScheduled  Boolean   @default(false)
@@ -51,6 +54,9 @@ model Execution {
   results      Json?
   error        String?
   itemsScraped Int     @default(0)
+
+  // Job 記錄：完整執行資訊
+  jobData Json? // 存儲完整的 job 資訊：{ prompt, apiResponse, llmResponse, parsedResponse }
 
   createdAt DateTime @default(now())
 }

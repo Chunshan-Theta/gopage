@@ -28,6 +28,7 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [loading, setLoading] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
+  const [previewTaskId, setPreviewTaskId] = useState<string | null>(null); // 存储预览创建的 task ID
 
   const modes = [
     {
@@ -166,6 +167,10 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
       const result = await response.json();
       if (result.success) {
         setPreviewData(result);
+        // 保存预览创建的 task ID
+        if (result.taskId) {
+          setPreviewTaskId(result.taskId);
+        }
       } else {
         alert(`預覽失敗: ${result.error}`);
       }
@@ -178,35 +183,25 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
   };
 
   const handleExecute = async () => {
-    if (!selectedMode) return;
+    // 必须先预览
+    if (!previewData || !previewTaskId) {
+      alert('請先點擊「預覽」按鈕進行預覽，確認結果後再執行歸檔');
+      return;
+    }
 
-    const finalPrompt = generatePrompt();
-    if (!finalPrompt.trim()) return;
+    if (!selectedMode) return;
 
     setLoading(true);
     try {
-      const response = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url,
-          mode: selectedMode,
-          prompt: finalPrompt.trim(),
-          name: `${url} - ${selectedMode}`,
-        }),
-      });
-
-      const task = await response.json();
-
-      // 執行任務
-      const executeResponse = await fetch(`/api/tasks/${task.id}/execute`, {
+      // 使用预览时创建的 task ID 执行归档
+      const executeResponse = await fetch(`/api/tasks/${previewTaskId}/execute`, {
         method: 'POST',
       });
 
       const result = await executeResponse.json();
       
       if (result.success) {
-        onComplete(task.id);
+        onComplete(previewTaskId);
       } else {
         alert(`執行失敗: ${result.error || '未知錯誤'}`);
       }
@@ -262,10 +257,10 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
         {selectedMode && (
           <>
             {/* 字段选择器 */}
-            <div className="mb-8">
-              <h3 className="text-lg font-semibold mb-4 text-gray-700 dark:text-gray-300">
+          <div className="mb-8">
+            <h3 className="text-lg font-semibold mb-4 text-gray-700 dark:text-gray-300">
                 選擇要採集的欄位
-              </h3>
+            </h3>
               
               {/* 预设字段按钮 */}
               <div className="mb-4">
@@ -314,8 +309,8 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                           欄位名稱
                         </label>
-                        <input
-                          type="text"
+                <input
+                  type="text"
                           value={field.name}
                           onChange={(e) => updateField(index, { name: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg 
@@ -328,8 +323,8 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                           範例值
                         </label>
-                        <input
-                          type="text"
+                <input
+                  type="text"
                           value={field.example}
                           onChange={(e) => updateField(index, { example: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg 
@@ -338,14 +333,14 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
                           placeholder="範例值"
                         />
                       </div>
-                      <button
+                <button
                         onClick={() => removeField(index)}
                         className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 
                                  rounded-lg transition-colors mt-6"
                         title="移除欄位"
                       >
                         <X size={20} />
-                      </button>
+                        </button>
                     </div>
                   ))}
                 </div>
@@ -402,31 +397,32 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
                       <strong>💡 提示：</strong>
                       如果留空，系統會根據您選擇的欄位自動生成 prompt。您也可以在此處輸入自訂的 prompt 來覆蓋自動生成的內容。
                     </p>
-                  </div>
-                </div>
-              )}
+            </div>
+          </div>
+        )}
             </div>
 
-            <div className="flex gap-4">
-              <button
-                onClick={handlePreview}
+        <div className="flex gap-4">
+          <button
+            onClick={handlePreview}
                 disabled={loading || !selectedMode || fields.length === 0}
-                className="flex-1 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 
-                         disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
-                預覽
-              </button>
-              <button
-                onClick={handleExecute}
-                disabled={loading || !selectedMode || fields.length === 0}
-                className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 
-                         disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
-                執行歸檔
-              </button>
-            </div>
+            className="flex-1 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 
+                     disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
+            預覽
+          </button>
+          <button
+            onClick={handleExecute}
+                disabled={loading || !selectedMode || fields.length === 0 || !previewData}
+            className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 
+                     disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                title={!previewData ? '請先點擊「預覽」按鈕' : ''}
+          >
+            {loading ? <Loader2 className="animate-spin" size={20} /> : <Play size={20} />}
+            執行歸檔
+          </button>
+        </div>
           </>
         )}
 
@@ -582,10 +578,10 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
             {/* 兼容性：如果没有新结构，显示旧格式 */}
             {!previewData.metadata && !previewData.llmResponse && (
               <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
-                <h4 className="font-medium mb-2 text-gray-700 dark:text-gray-300">預覽結果：</h4>
+            <h4 className="font-medium mb-2 text-gray-700 dark:text-gray-300">預覽結果：</h4>
                 <pre className="text-sm text-gray-600 dark:text-gray-400 overflow-auto max-h-96">
-                  {JSON.stringify(previewData, null, 2)}
-                </pre>
+              {JSON.stringify(previewData, null, 2)}
+            </pre>
               </div>
             )}
           </div>
