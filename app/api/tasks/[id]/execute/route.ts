@@ -35,7 +35,7 @@ export async function POST(
     // 執行爬蟲
     const result = await scraper.scrape({
       url: task.url,
-      mode: task.mode as 'single' | 'list' | 'api',
+      mode: task.mode as 'single' | 'list',
       prompt: (task as any).prompt as string | undefined,
       targetFields: task.targetFields as Record<string, string>, // 保留兼容性
     });

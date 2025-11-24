@@ -3,7 +3,7 @@ import axios from 'axios';
 
 export interface ScraperOptions {
   url: string;
-  mode: 'single' | 'list' | 'api';
+  mode: 'single' | 'list';
   prompt?: string; // 用户自定义 prompt
   targetFields?: Record<string, string>; // 保留兼容性，但不再使用
 }
@@ -21,8 +21,9 @@ export interface ScraperResult {
   };
   llmResponse?: {
     rawText?: string;
-    parsedCsv?: string; // CSV 格式的解析结果
-    parsedData?: any[]; // 解析后的数据数组（用于兼容性）
+    parsedCsv?: string; // CSV 格式的解析结果（列表模式）
+    parsedTxt?: string; // TXT 格式的解析结果（单页模式）
+    parsedData?: any; // 解析后的数据（用于兼容性）
     parseError?: string;
   };
 }
@@ -77,13 +78,22 @@ export class Scraper {
       let rawText: string | null = null;
       let messageObj: any = null;
       
-      // 查找 message 类型的对象
+      // responses API 可能返回兩種結構：
+      // 1) 直接是一個陣列：[web_search_call, message, ...]
+      // 2) 包在 output 裡：{ output: [web_search_call, message, ...], ... }
+      let items: any[] | null = null;
+      
       if (Array.isArray(responseData)) {
-        // 保存完整响应用于调试
+        items = responseData;
         metadata.rawResponse = responseData;
-        
+      } else if (Array.isArray(responseData.output)) {
+        items = responseData.output;
+        metadata.rawResponse = responseData;
+      }
+      
+      if (items) {
         // 提取 web_search_call 元数据
-        const webSearchCall = responseData.find(
+        const webSearchCall = items.find(
           (item: any) => item.type === 'web_search_call'
         );
         if (webSearchCall) {
@@ -95,8 +105,8 @@ export class Scraper {
           };
         }
         
-        // 提取 message 对象
-        messageObj = responseData.find(
+        // 提取 message 對象（通常是陣列的第二個元素）
+        messageObj = items.find(
           (item: any) => item.type === 'message' && item.status === 'completed'
         );
         if (messageObj) {
@@ -108,7 +118,7 @@ export class Scraper {
           };
           
           if (messageObj.content && Array.isArray(messageObj.content)) {
-            // 查找 output_text 类型的内容
+            // 查找 output_text 類型的內容
             const textContent = messageObj.content.find(
               (c: any) => c.type === 'output_text'
             );
@@ -117,16 +127,6 @@ export class Scraper {
             }
           }
         }
-        
-        // 如果 metadata 为空，至少保存 rawResponse
-        if (Object.keys(metadata).length === 0) {
-          metadata.rawResponse = responseData;
-        }
-      } else if (responseData.output) {
-        rawText = typeof responseData.output === 'string' 
-          ? responseData.output 
-          : JSON.stringify(responseData.output);
-        metadata.rawResponse = responseData;
       } else if (responseData.choices && responseData.choices[0]?.message?.content) {
         rawText = responseData.choices[0].message.content;
         metadata.rawResponse = responseData;
@@ -144,8 +144,15 @@ export class Scraper {
         throw new Error('No content returned from OpenAI API. Response: ' + JSON.stringify(responseData));
       }
 
-      // 解析 CSV（从 rawText 中提取，rawText 来自 message.content[0].text）
-      const parseResult = this.parseCsv(rawText);
+      // 根据模式选择不同的解析方法
+      let parseResult: any;
+      if (options.mode === 'single') {
+        // 单页模式：解析 TXT 格式
+        parseResult = this.parseTxt(rawText);
+      } else {
+        // 列表模式和 API 模式：解析 CSV 格式
+        parseResult = this.parseCsv(rawText);
+      }
       
       // 构建结构化响应
       const result: ScraperResult = {
@@ -156,7 +163,7 @@ export class Scraper {
         },
       };
 
-      // 如果解析成功，添加 parsedCsv；如果失败，添加 parseError
+      // 如果解析成功，添加相应格式的数据；如果失败，添加 parseError
       if (parseResult.error) {
         // 解析失败
         if (result.llmResponse) {
@@ -166,8 +173,15 @@ export class Scraper {
       } else {
         // 解析成功
         if (result.llmResponse) {
-          result.llmResponse.parsedCsv = parseResult.csv;
-          result.llmResponse.parsedData = parseResult.data;
+          if (options.mode === 'single') {
+            // 单页模式：返回 TXT 格式
+            result.llmResponse.parsedTxt = parseResult.txt;
+            result.llmResponse.parsedData = parseResult.data;
+          } else {
+            // 列表模式：返回 CSV 格式
+            result.llmResponse.parsedCsv = parseResult.csv;
+            result.llmResponse.parsedData = parseResult.data;
+          }
         }
         // data 字段保留解析后的数据（用于兼容性）
         result.data = parseResult.data;
@@ -195,8 +209,6 @@ export class Scraper {
         return this.generateSinglePrompt(options);
       case 'list':
         return this.generateListPrompt(options);
-      case 'api':
-        return this.generateApiPrompt(options);
       default:
         throw new Error('Invalid scraping mode');
     }
@@ -204,23 +216,33 @@ export class Scraper {
 
   private generateSinglePrompt(options: ScraperOptions): string {
     const fields = options.targetFields
-      ? Object.keys(options.targetFields).join('、')
-      : '標題、內容、作者、日期';
+      ? Object.keys(options.targetFields)
+      : ['標題', '內容', '作者', '日期'];
 
-    return `請訪問並分析以下網頁，提取以下欄位的資訊：${fields}
+    // 构建字段说明
+    const fieldDescriptions = fields.map(field => {
+      const example = options.targetFields?.[field] || '';
+      return `- ${field}: ${example || '（待提取）'}`;
+    }).join('\n');
+
+    return `請訪問並分析以下網頁，提取以下欄位的資訊：
 
 目標網址: ${options.url}
 
+需要提取的欄位：
+${fieldDescriptions}
+
 # 輸出要求
 - 使用繁體中文
-- 以 CSV 格式輸出，第一行為欄位名稱，第二行為數據
-- CSV 格式範例：
-標題,內容,作者,日期
-"文章標題","文章內容...","作者名稱","2025/10/31"
-- 如果某個欄位無法找到，請留空
+- 以純文字（TXT）格式輸出，每個欄位一行，格式如下：
+標題：[實際標題]
+內容：[實際內容]
+作者：[實際作者]
+日期：[實際日期]
+- 如果某個欄位無法找到，請標示為「未找到」或留空
 - 確保所有網址都是正確且可訪問的
 - 輸出要完整且準確，不要產生幻覺內容
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
+- 內容欄位可以包含多行文字，請保持原始格式`;
   }
 
   private generateListPrompt(options: ScraperOptions): string {
@@ -248,20 +270,6 @@ export class Scraper {
 - 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
   }
 
-  private generateApiPrompt(options: ScraperOptions): string {
-    return `請訪問以下 API 端點，獲取並解析返回的數據。
-
-目標網址: ${options.url}
-
-# 輸出要求
-- 使用繁體中文
-- 將 API 返回的 JSON 數據轉換為 CSV 格式
-- 第一行為欄位名稱，後續每行為數據
-- 如果 API 返回的是陣列，每個元素為一行
-- 如果 API 返回的是物件，轉換為單行 CSV
-- 確保數據完整且準確
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
-  }
 
   /**
    * 解析 CSV 格式的响应
@@ -394,6 +402,92 @@ export class Scraper {
     result.push(current);
     
     return result;
+  }
+
+  /**
+   * 解析 TXT 格式的响应（单页模式）
+   * 格式：標題：值\n內容：值\n... 或 標題：[值]\n內容：[值]\n...
+   */
+  private parseTxt(content: string): { txt: string; data: any; error?: string } {
+    try {
+      // 清理内容，移除 markdown 代码块标记（如果有）
+      let txtContent = content.trim();
+      const txtCodeBlockMatch = txtContent.match(/```(?:txt)?\s*([\s\S]*?)\s*```/);
+      if (txtCodeBlockMatch) {
+        txtContent = txtCodeBlockMatch[1].trim();
+      }
+
+      // 解析键值对格式：欄位名：值 或 欄位名：[值]
+      const data: any = {};
+      const lines = txtContent.split('\n');
+      
+      let currentKey: string | null = null;
+      let currentValue: string[] = [];
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmedLine = line.trim();
+        if (!trimmedLine) {
+          // 空行：如果当前有字段，继续追加（可能是多行内容的一部分）
+          if (currentKey) {
+            currentValue.push('');
+          }
+          continue;
+        }
+        
+        // 匹配 "欄位名：值" 或 "欄位名: 值" 或 "欄位名：[值]" 格式
+        // 使用非贪婪匹配，只匹配第一个冒号
+        const match = trimmedLine.match(/^([^:：]+?)[:：]\s*(.*)$/);
+        if (match) {
+          // 如果之前有未完成的字段，先保存
+          if (currentKey && currentValue.length > 0) {
+            data[currentKey] = currentValue.join('\n').trim();
+            currentValue = [];
+          }
+          
+          const key = match[1].trim();
+          let value = match[2].trim();
+          // 如果值以 [ 开头和 ] 结尾，去掉这些符号
+          value = value.replace(/^\[|\]$/g, '');
+          
+          currentKey = key;
+          // 如果值不为空，添加到当前值中
+          if (value) {
+            currentValue = [value];
+          } else {
+            currentValue = [];
+          }
+        } else if (currentKey) {
+          // 如果当前行不是新字段，则追加到当前字段的值中（多行内容）
+          currentValue.push(line);
+        }
+      }
+      
+      // 保存最后一个字段
+      if (currentKey && currentValue.length > 0) {
+        data[currentKey] = currentValue.join('\n').trim();
+      }
+
+      // 如果成功解析出键值对，返回解析后的数据；否则返回原始文本
+      if (Object.keys(data).length > 0) {
+        return {
+          txt: txtContent, // 保留原始文本用于显示
+          data: data, // 返回解析后的结构化数据
+        };
+      } else {
+        // 如果没有解析出键值对，返回原始文本
+        return {
+          txt: txtContent,
+          data: { rawContent: txtContent },
+        };
+      }
+    } catch (error: any) {
+      return {
+        txt: '',
+        data: {},
+        error: `TXT 解析失敗: ${error.message}`,
+      };
+    }
   }
 }
 
