@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Calendar, ExternalLink, FileText, List, CheckCircle, XCircle, Clock, Download, Trash2 } from 'lucide-react';
+import ParsedCsvPreview from '../../components/ParsedCsvPreview';
+import { parseCsvString } from '@/lib/csvParser';
 
 interface JobData {
   prompt: string;
@@ -225,26 +227,17 @@ export default function JobsPage() {
 
     // 处理 parsedResponse：如果是字符串，尝试解析为数组（CSV）或对象（TXT）
     let parsedData = jobData.parsedResponse;
-    if (typeof parsedData === 'string') {
-      // 如果是 CSV 格式的字符串，尝试解析
-      if (task.mode === 'list') {
-        try {
-          const lines = parsedData.split('\n').filter((l: string) => l.trim());
-          if (lines.length >= 2) {
-            const headers = lines[0].split(',').map((h: string) => h.trim().replace(/^"|"$/g, ''));
-            const data = lines.slice(1).map((line: string) => {
-              const values = line.split(',').map((v: string) => v.trim().replace(/^"|"$/g, ''));
-              const row: any = {};
-              headers.forEach((header, index) => {
-                row[header] = values[index] || '';
-              });
-              return row;
-            });
-            parsedData = data;
-          }
-        } catch (e) {
-          // 解析失败，保持原样
+    let parsedCsvString: string | null = null;
+
+    if (task.mode === 'list' && typeof jobData.parsedResponse === 'string') {
+      parsedCsvString = jobData.parsedResponse;
+      try {
+        const parsedRows = parseCsvString(jobData.parsedResponse);
+        if (parsedRows.length > 0) {
+          parsedData = parsedRows;
         }
+      } catch {
+        // ignore, fallback to raw string
       }
     }
 
@@ -252,8 +245,7 @@ export default function JobsPage() {
       metadata: jobData.metadata || null,
       llmResponse: {
         rawText: jobData.llmResponse || null,
-        parsedCsv: task.mode === 'list' && jobData.parsedResponse ? 
-          (typeof jobData.parsedResponse === 'string' ? jobData.parsedResponse : null) : null,
+        parsedCsv: task.mode === 'list' ? parsedCsvString || undefined : undefined,
         parsedTxt: task.mode === 'single' && jobData.parsedResponse ? 
           (typeof jobData.parsedResponse === 'string' ? jobData.parsedResponse : null) : null,
         parsedData: parsedData || null,
@@ -630,52 +622,10 @@ export default function JobsPage() {
                             </div>
                           )}
 
-                          {/* 解析后的 CSV（列表模式） */}
-                          {previewData.llmResponse.parsedCsv && (
-                            <div className="mb-4">
-                              <strong className="text-sm text-green-600 dark:text-green-400 block mb-2">
-                                ✅ 解析後的 CSV：
-                              </strong>
-                              <div className="bg-white dark:bg-gray-800 p-3 rounded border border-green-200 dark:border-green-800 overflow-auto max-h-96">
-                                {/* CSV 表格显示 */}
-                                {previewData.llmResponse.parsedData && 
-                                 Array.isArray(previewData.llmResponse.parsedData) && 
-                                 previewData.llmResponse.parsedData.length > 0 ? (
-                                  <div className="overflow-x-auto">
-                                    <table className="min-w-full text-xs border-collapse border border-gray-300 dark:border-gray-600">
-                                      <thead>
-                                        <tr className="bg-gray-100 dark:bg-gray-700">
-                                          {Object.keys(previewData.llmResponse.parsedData[0]).map((key) => (
-                                            <th key={key} className="border border-gray-300 dark:border-gray-600 px-3 py-2 text-left font-semibold text-gray-700 dark:text-gray-200">
-                                              {key}
-                                            </th>
-                                          ))}
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {previewData.llmResponse.parsedData.map((row: any, index: number) => (
-                                          <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                                            {Object.keys(previewData.llmResponse.parsedData[0]).map((key, cellIndex: number) => (
-                                              <td key={cellIndex} className="border border-gray-300 dark:border-gray-600 px-3 py-2 text-gray-600 dark:text-gray-300">
-                                                {row[key] || <span className="text-gray-400">-</span>}
-                                              </td>
-                                            ))}
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                ) : (
-                                  <div>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">無法解析為表格，顯示原始 CSV：</p>
-                                    <pre className="text-xs whitespace-pre-wrap font-mono">
-                                      {previewData.llmResponse.parsedCsv}
-                                    </pre>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
+                          <ParsedCsvPreview
+                            parsedCsv={previewData.llmResponse.parsedCsv}
+                            parsedData={previewData.llmResponse.parsedData}
+                          />
 
                           {/* 解析错误 */}
                           {previewData.llmResponse.parseError && (

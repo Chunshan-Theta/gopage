@@ -1,5 +1,7 @@
 import OpenAI from 'openai';
 import axios from 'axios';
+import { buildPrompt, PromptField } from './promptBuilder';
+import { parseCsvString } from './csvParser';
 
 export interface ScraperOptions {
   url: string;
@@ -57,6 +59,7 @@ export class Scraper {
         'https://api.openai.com/v1/responses',
         {
           model: 'gpt-4o-mini',
+          temperature: 0.01, // 與 API 設定保持一致，確保輸出穩定
           // 使用 web_search 工具（正式版），替代已下線的 web_search_preview
           tools: [
             {
@@ -222,76 +225,18 @@ export class Scraper {
   }
 
   private generatePrompt(options: ScraperOptions): string {
-    // 如果用户提供了自定义 prompt，直接使用
-    if (options.prompt) {
-      return `${options.prompt}\n\n目標網址: ${options.url}`;
-    }
+    const fields: PromptField[] | undefined = options.targetFields
+      ? Object.entries(options.targetFields)
+          .filter(([name]) => name !== 'listSelector')
+          .map(([name, example]) => ({ name, example }))
+      : undefined;
 
-    // 根据模式生成默认 prompt
-    switch (options.mode) {
-      case 'single':
-        return this.generateSinglePrompt(options);
-      case 'list':
-        return this.generateListPrompt(options);
-      default:
-        throw new Error('Invalid scraping mode');
-    }
-  }
-
-  private generateSinglePrompt(options: ScraperOptions): string {
-    const fields = options.targetFields
-      ? Object.keys(options.targetFields)
-      : ['標題', '內容', '作者', '日期'];
-
-    // 构建字段说明
-    const fieldDescriptions = fields.map(field => {
-      const example = options.targetFields?.[field] || '';
-      return `- ${field}: ${example || '（待提取）'}`;
-    }).join('\n');
-
-    return `請訪問並分析以下網頁，提取以下欄位的資訊：
-
-目標網址: ${options.url}
-
-需要提取的欄位：
-${fieldDescriptions}
-
-# 輸出要求
-- 使用繁體中文
-- 以純文字（TXT）格式輸出，每個欄位一行，格式如下：
-標題：[實際標題]
-內容：[實際內容]
-作者：[實際作者]
-日期：[實際日期]
-- 如果某個欄位無法找到，請標示為「未找到」或留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 內容欄位可以包含多行文字，請保持原始格式`;
-  }
-
-  private generateListPrompt(options: ScraperOptions): string {
-    const fields = options.targetFields
-      ? Object.keys(options.targetFields).filter(k => k !== 'listSelector').join('、')
-      : '標題、連結、日期';
-
-    return `請訪問以下網頁，提取列表中的所有項目。
-
-目標網址: ${options.url}
-
-每個列表項目需要提取以下欄位：${fields}
-
-# 輸出要求
-- 使用繁體中文
-- 以 CSV 格式輸出，第一行為欄位名稱，後續每行為一個列表項目的數據
-- CSV 格式範例：
-標題,連結,日期
-"文章標題1","https://example.com/article1","2025/10/31"
-"文章標題2","https://example.com/article2","2025/09/30"
-- 如果某個欄位無法找到，請留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 盡可能提取所有列表項目
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
+    return buildPrompt({
+      url: options.url,
+      mode: options.mode,
+      fields,
+      customPrompt: options.prompt,
+    });
   }
 
 
@@ -344,7 +289,7 @@ ${fieldDescriptions}
       csvContent = csvContent.split('\n').filter(line => line.trim()).join('\n');
 
       // 解析 CSV
-      const parsed = this.parseCsvString(csvContent);
+      const parsed = parseCsvString(csvContent);
       
       if (parsed.length === 0) {
         return {
@@ -367,66 +312,6 @@ ${fieldDescriptions}
     }
   }
 
-  /**
-   * 解析 CSV 字符串为对象数组
-   */
-  private parseCsvString(csv: string): any[] {
-    const lines = csv.split('\n').filter(line => line.trim());
-    if (lines.length < 2) {
-      return [];
-    }
-
-    // 解析标题行
-    const headers = this.parseCsvLine(lines[0]);
-    
-    // 解析数据行
-    const data: any[] = [];
-    for (let i = 1; i < lines.length; i++) {
-      const values = this.parseCsvLine(lines[i]);
-      const row: any = {};
-      headers.forEach((header, index) => {
-        row[header.trim()] = values[index]?.trim() || '';
-      });
-      data.push(row);
-    }
-
-    return data;
-  }
-
-  /**
-   * 解析 CSV 行（处理引号包裹的值）
-   */
-  private parseCsvLine(line: string): string[] {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      
-      if (char === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          // 转义的引号
-          current += '"';
-          i++; // 跳过下一个引号
-        } else {
-          // 切换引号状态
-          inQuotes = !inQuotes;
-        }
-      } else if (char === ',' && !inQuotes) {
-        // 字段分隔符
-        result.push(current);
-        current = '';
-      } else {
-        current += char;
-      }
-    }
-    
-    // 添加最后一个字段
-    result.push(current);
-    
-    return result;
-  }
 
   /**
    * 解析 TXT 格式的响应（单页模式）

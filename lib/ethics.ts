@@ -25,7 +25,46 @@ export async function checkEthics(url: string): Promise<{
       return { passed: false, reasons };
     }
 
-    // 檢查 robots.txt（簡化版）
+    const isGlobalDisallow = (robotsTxt: string) => {
+      const lines = robotsTxt.split(/\r?\n/);
+      let appliesToUs = false;
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+
+        if (!line) {
+          // 空行表示一個新的規則區塊
+          appliesToUs = false;
+          continue;
+        }
+
+        if (line.startsWith('#')) continue;
+
+        const lower = line.toLowerCase();
+
+        if (lower.startsWith('user-agent:')) {
+          const agents = line
+            .slice('user-agent:'.length)
+            .split(',')
+            .map(agent => agent.trim().toLowerCase());
+
+          appliesToUs = agents.some(agent => agent === '*' || agent === 'gopage-bot');
+          continue;
+        }
+
+        if (appliesToUs && lower.startsWith('disallow:')) {
+          const path = line.slice('disallow:'.length).trim();
+          // 僅當路徑為根目錄 "/" 時，才視為禁止全部
+          if (path === '/' || path === '/*') {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    };
+
+    // 檢查 robots.txt（支援 user-agent 分組）
     try {
       const robotsUrl = `${urlObj.protocol}//${urlObj.hostname}/robots.txt`;
       const response = await fetch(robotsUrl);
@@ -33,9 +72,9 @@ export async function checkEthics(url: string): Promise<{
       if (response.ok) {
         const robotsTxt = await response.text();
         
-        // 簡單檢查是否禁止所有爬蟲
-        if (robotsTxt.includes('User-agent: *') && robotsTxt.includes('Disallow: /')) {
+        if (isGlobalDisallow(robotsTxt)) {
           reasons.push('robots.txt 禁止爬取');
+          reasons.push(robotsTxt);
           recommendations.push('建議聯繫網站所有者取得許可');
           return { passed: false, reasons, recommendations };
         }

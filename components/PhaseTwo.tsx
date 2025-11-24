@@ -2,16 +2,15 @@
 
 import { useState } from 'react';
 import { FileText, List, Play, Loader2, Sparkles, Plus, X, ChevronDown, ChevronUp, Settings } from 'lucide-react';
+import { buildPrompt, PromptField } from '../lib/promptBuilder';
+import ParsedCsvPreview from './ParsedCsvPreview';
 
 interface PhaseTwoProps {
   url: string;
   onComplete: (taskId: string) => void;
 }
 
-interface Field {
-  name: string;
-  example: string;
-}
+type Field = PromptField;
 
 const PRESET_FIELDS: Field[] = [
   { name: '標題', example: '文章標題' },
@@ -49,64 +48,19 @@ export default function PhaseTwo({ url, onComplete }: PhaseTwoProps) {
 
   // 生成 prompt
   const generatePrompt = (): string => {
-    if (prompt.trim() && showAdvanced) {
-      // 如果用户手动编辑了 prompt，使用自定义 prompt
-      return `${prompt}\n\n目標網址: ${url}`;
+    if (!selectedMode) {
+      return '';
     }
 
-    // 根据模式和字段自动生成 prompt
-    const fieldNames = fields.map(f => f.name).join('、');
-    const fieldExamples = fields.map(f => `"${f.example}"`).join(',');
+    const customPrompt =
+      showAdvanced && prompt.trim() ? prompt : undefined;
 
-    if (selectedMode === 'single') {
-      // 构建字段说明
-      const fieldDescriptions = fields.length > 0
-        ? fields.map(f => `- ${f.name}: ${f.example || '（待提取）'}`).join('\n')
-        : `- 標題: 文章標題
-- 內容: 文章完整內容
-- 作者: 作者名稱
-- 日期: 發布日期`;
-
-      return `請訪問並分析以下網頁，提取以下欄位的資訊：
-
-目標網址: ${url}
-
-需要提取的欄位：
-${fieldDescriptions}
-
-# 輸出要求
-- 使用繁體中文
-- 以純文字（TXT）格式輸出，每個欄位一行，格式如下：
-標題：[實際標題]
-內容：[實際內容]
-作者：[實際作者]
-日期：[實際日期]
-- 如果某個欄位無法找到，請標示為「未找到」或留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 內容欄位可以包含多行文字，請保持原始格式`;
-    } else if (selectedMode === 'list') {
-      return `請訪問以下網頁，提取列表中的所有項目。
-
-目標網址: ${url}
-
-每個列表項目需要提取以下欄位：${fieldNames || '標題、連結、日期'}
-
-# 輸出要求
-- 使用繁體中文
-- 以 CSV 格式輸出，第一行為欄位名稱，後續每行為一個列表項目的數據
-- CSV 格式範例：
-${fieldNames || '標題,連結,日期'}
-${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'}
-"文章標題2","https://example.com/article2","2025/09/30"
-- 如果某個欄位無法找到，請留空
-- 確保所有網址都是正確且可訪問的
-- 輸出要完整且準確，不要產生幻覺內容
-- 盡可能提取所有列表項目
-- 欄位值如果包含逗號、引號或換行，請用雙引號包裹`;
-    }
-
-    return '';
+    return buildPrompt({
+      url,
+      mode: selectedMode,
+      fields,
+      customPrompt,
+    });
   };
 
   const handleModeSelect = (mode: typeof modes[0]) => {
@@ -534,52 +488,10 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
                   </div>
                 )}
 
-                {/* 解析后的 CSV（列表模式） */}
-                {previewData.llmResponse.parsedCsv && (
-                  <div className="mb-4">
-                    <strong className="text-sm text-green-600 dark:text-green-400 block mb-2">
-                      ✅ 解析後的 CSV：
-                    </strong>
-                    <div className="bg-white dark:bg-gray-800 p-3 rounded border border-green-200 dark:border-green-800 overflow-auto max-h-96">
-                      {/* CSV 表格显示 */}
-                      {previewData.llmResponse.parsedData && 
-                       Array.isArray(previewData.llmResponse.parsedData) && 
-                       previewData.llmResponse.parsedData.length > 0 ? (
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full text-xs border-collapse border border-gray-300 dark:border-gray-600">
-                            <thead>
-                              <tr className="bg-gray-100 dark:bg-gray-700">
-                                {Object.keys(previewData.llmResponse.parsedData[0]).map((key) => (
-                                  <th key={key} className="border border-gray-300 dark:border-gray-600 px-3 py-2 text-left font-semibold text-gray-700 dark:text-gray-200">
-                                    {key}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {previewData.llmResponse.parsedData.map((row: any, index: number) => (
-                                <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                                  {Object.keys(previewData.llmResponse.parsedData[0]).map((key, cellIndex: number) => (
-                                    <td key={cellIndex} className="border border-gray-300 dark:border-gray-600 px-3 py-2 text-gray-600 dark:text-gray-300">
-                                      {row[key] || <span className="text-gray-400">-</span>}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <div>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">無法解析為表格，顯示原始 CSV：</p>
-                          <pre className="text-xs whitespace-pre-wrap font-mono">
-                            {previewData.llmResponse.parsedCsv}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <ParsedCsvPreview
+                  parsedCsv={previewData.llmResponse.parsedCsv}
+                  parsedData={previewData.llmResponse.parsedData}
+                />
 
                 {/* 解析错误 */}
                 {previewData.llmResponse.parseError && (
