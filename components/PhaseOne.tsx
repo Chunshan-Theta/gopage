@@ -7,6 +7,7 @@ interface EthicsResult {
   passed: boolean;
   reasons: string[];
   recommendations?: string[];
+  robotsTxt?: string;
 }
 
 interface PhaseOneProps {
@@ -17,31 +18,35 @@ export default function PhaseOne({ onComplete }: PhaseOneProps) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [ethicsResult, setEthicsResult] = useState<EthicsResult | null>(null);
+  const [checkedUrl, setCheckedUrl] = useState('');
 
   const handleCheckEthics = async () => {
     if (!url) return;
 
     setLoading(true);
     try {
+      const targetUrl = url;
       const response = await fetch('/api/ethics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: targetUrl }),
       });
 
       const result = await response.json();
       setEthicsResult(result);
-
-      if (result.passed) {
-        setTimeout(() => {
-          onComplete(url, result);
-        }, 1500);
-      }
+      setCheckedUrl(targetUrl);
     } catch (error) {
       console.error('Ethics check failed:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleConfirmProceed = () => {
+    if (!ethicsResult?.passed) return;
+    const targetUrl = checkedUrl || url;
+    if (!targetUrl) return;
+    onComplete(targetUrl, ethicsResult);
   };
 
   return (
@@ -128,6 +133,25 @@ export default function PhaseOne({ onComplete }: PhaseOneProps) {
                       ))}
                     </ul>
                   </div>
+                )}
+                {ethicsResult.robotsTxt && (
+                  <div className="mt-4">
+                    <p className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      robots.txt 原始資料
+                    </p>
+                    <pre className="bg-gray-100 dark:bg-gray-900/40 rounded-lg p-3 text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap max-h-64 overflow-y-auto">
+                      {ethicsResult.robotsTxt}
+                    </pre>
+                  </div>
+                )}
+                {ethicsResult.passed && (
+                  <button
+                    onClick={handleConfirmProceed}
+                    disabled={!checkedUrl}
+                    className="mt-4 w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    我已檢視 robots.txt，進入 Phase 2
+                  </button>
                 )}
               </div>
             </div>

@@ -149,7 +149,7 @@ export default function JobsPage() {
   };
 
   // 下载功能
-  const handleDownload = (type: 'csv' | 'txt' | 'json' | 'raw' | 'prompt') => {
+  const handleDownload = (type: 'csv' | 'prompt') => {
     if (!selectedTask) return;
 
     const jobData = selectedTask.jobData || (selectedTask as any).executions?.[0]?.jobData;
@@ -174,31 +174,6 @@ export default function JobsPage() {
         }
         filename = `job-${selectedTask.id}-${Date.now()}.csv`;
         mimeType = 'text/csv';
-        break;
-      case 'txt':
-        if (jobData.parsedResponse) {
-          if (typeof jobData.parsedResponse === 'string') {
-            content = jobData.parsedResponse;
-          } else if (typeof jobData.parsedResponse === 'object') {
-            content = Object.entries(jobData.parsedResponse)
-              .map(([key, value]) => `${key}: ${value}`)
-              .join('\n\n');
-          }
-        } else if (jobData.llmResponse) {
-          content = jobData.llmResponse;
-        }
-        filename = `job-${selectedTask.id}-${Date.now()}.txt`;
-        break;
-      case 'json':
-        content = JSON.stringify(jobData.parsedResponse || jobData, null, 2);
-        filename = `job-${selectedTask.id}-${Date.now()}.json`;
-        mimeType = 'application/json';
-        break;
-      case 'raw':
-        if (jobData.llmResponse) {
-          content = jobData.llmResponse;
-        }
-        filename = `job-${selectedTask.id}-raw-${Date.now()}.txt`;
         break;
       case 'prompt':
         content = jobData.prompt || selectedTask.prompt || '';
@@ -371,36 +346,6 @@ export default function JobsPage() {
                               >
                                 <Download size={16} />
                                 CSV
-                              </button>
-                            )}
-                            {selectedTask.mode === 'single' && jobData.parsedResponse && (
-                              <button
-                                onClick={() => handleDownload('txt')}
-                                className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-1"
-                                title="下載 TXT"
-                              >
-                                <Download size={16} />
-                                TXT
-                              </button>
-                            )}
-                            {jobData.parsedResponse && (
-                              <button
-                                onClick={() => handleDownload('json')}
-                                className="px-3 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-1"
-                                title="下載 JSON"
-                              >
-                                <Download size={16} />
-                                JSON
-                              </button>
-                            )}
-                            {jobData.llmResponse && (
-                              <button
-                                onClick={() => handleDownload('raw')}
-                                className="px-3 py-1.5 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700 transition-colors flex items-center gap-1"
-                                title="下載原始文本"
-                              >
-                                <Download size={16} />
-                                原始
                               </button>
                             )}
                             {(jobData.prompt || selectedTask.prompt) && (
