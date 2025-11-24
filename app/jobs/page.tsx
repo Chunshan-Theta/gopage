@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calendar, ExternalLink, FileText, List, CheckCircle, XCircle, Clock, Download } from 'lucide-react';
+import { ArrowLeft, Calendar, ExternalLink, FileText, List, CheckCircle, XCircle, Clock, Download, Trash2 } from 'lucide-react';
 
 interface JobData {
   prompt: string;
@@ -22,6 +22,10 @@ interface Task {
   jobData: JobData | null;
   createdAt: string;
   updatedAt: string;
+  isScheduled?: boolean;
+  scheduleType?: string | null;
+  lastRun?: string | null;
+  nextRun?: string | null;
   executions?: Array<{
     id: string;
     jobData: JobData | null;
@@ -98,6 +102,48 @@ export default function JobsPage() {
       hour: '2-digit',
       minute: '2-digit',
     });
+  };
+
+  const getScheduleTypeText = (type: string | null | undefined) => {
+    switch (type) {
+      case 'hourly':
+        return '每小時';
+      case 'daily':
+        return '每天';
+      case 'monthly':
+        return '每月';
+      default:
+        return '未知';
+    }
+  };
+
+  const handleDeleteSchedule = async (taskId: string) => {
+    if (!confirm('確定要刪除此排程嗎？')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/tasks/${taskId}/schedule`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        throw new Error('刪除排程失敗');
+      }
+
+      // 重新載入任務列表
+      await fetchTasks();
+      
+      // 如果刪除的是當前選中的任務，更新選中任務的狀態
+      if (selectedTask?.id === taskId) {
+        setSelectedTask((prev) => 
+          prev ? { ...prev, isScheduled: false, scheduleType: null, nextRun: null } : null
+        );
+      }
+    } catch (error) {
+      console.error('Failed to delete schedule:', error);
+      alert('刪除排程失敗');
+    }
   };
 
   // 下载功能
@@ -284,13 +330,19 @@ export default function JobsPage() {
                       <p className="text-xs text-gray-600 dark:text-gray-400 truncate mb-2">
                         {task.url}
                       </p>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
                           {getStatusText(task.status)}
                         </span>
                         <span className="text-xs px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
                           {task.mode === 'single' ? '單頁' : '清單'}
                         </span>
+                        {task.isScheduled && task.scheduleType && (
+                          <span className="text-xs px-2 py-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center gap-1">
+                            <Calendar size={12} />
+                            {getScheduleTypeText(task.scheduleType)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))
@@ -422,6 +474,42 @@ export default function JobsPage() {
                           {formatDate((selectedTask as any).executions[0].completedAt)}
                         </div>
                       </div>
+                    )}
+                    {selectedTask.isScheduled && (
+                      <>
+                        <div>
+                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">排程狀態</label>
+                          <div className="mt-1 flex items-center gap-2">
+                            <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                              {getScheduleTypeText(selectedTask.scheduleType)}
+                            </span>
+                            <button
+                              onClick={() => handleDeleteSchedule(selectedTask.id)}
+                              className="px-2 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600 transition-colors flex items-center gap-1"
+                              title="刪除排程"
+                            >
+                              <Trash2 size={14} />
+                              刪除排程
+                            </button>
+                          </div>
+                        </div>
+                        {selectedTask.lastRun && (
+                          <div>
+                            <label className="text-sm font-medium text-gray-600 dark:text-gray-400">上次執行時間</label>
+                            <div className="mt-1 text-gray-800 dark:text-white">
+                              {formatDate(selectedTask.lastRun)}
+                            </div>
+                          </div>
+                        )}
+                        {selectedTask.nextRun && (
+                          <div>
+                            <label className="text-sm font-medium text-gray-600 dark:text-gray-400">下次執行時間</label>
+                            <div className="mt-1 text-gray-800 dark:text-white">
+                              {formatDate(selectedTask.nextRun)}
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

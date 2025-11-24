@@ -60,7 +60,16 @@ class SchedulerService {
         targetFields: task.targetFields as Record<string, string>, // 保留兼容性
       });
 
-      // 更新執行記錄
+      // 构建 job 数据（與手動執行保持一致）
+      const jobData = {
+        prompt: (task as any).prompt || '',
+        apiResponse: result.metadata?.rawResponse || null,
+        llmResponse: result.llmResponse?.rawText || null,
+        parsedResponse: result.llmResponse?.parsedCsv || result.llmResponse?.parsedTxt || result.llmResponse?.parsedData || null,
+        metadata: result.metadata || null,
+      };
+
+      // 更新執行記錄（保存完整的執行資料）
       await prisma.execution.update({
         where: { id: execution.id },
         data: {
@@ -68,28 +77,38 @@ class SchedulerService {
           results: result.data,
           error: result.error,
           itemsScraped: result.itemsScraped || 0,
+          jobData: jobData,
           completedAt: new Date(),
         },
       });
 
-      // 更新任務
+      // 只更新任務的 lastRun 時間，不覆蓋其他資料
       await prisma.scrapingTask.update({
         where: { id: taskId },
         data: {
           lastRun: new Date(),
-          status: result.success ? 'completed' : 'failed',
+          // 不更新 status、results、error、jobData，保持任務層級的資料獨立
         },
       });
 
       // 更新下次執行時間
       await this.updateNextRun(taskId, task.scheduleType || 'daily');
     } catch (error: any) {
+      // 執行失敗時，只更新執行記錄，不影響任務層級資料
       await prisma.execution.update({
         where: { id: execution.id },
         data: {
           status: 'failed',
           error: error.message,
           completedAt: new Date(),
+        },
+      });
+      
+      // 仍然更新 lastRun，記錄執行時間
+      await prisma.scrapingTask.update({
+        where: { id: taskId },
+        data: {
+          lastRun: new Date(),
         },
       });
     }

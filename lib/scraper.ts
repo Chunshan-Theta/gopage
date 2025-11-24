@@ -18,6 +18,7 @@ export interface ScraperResult {
     webSearchCall?: any;
     message?: any;
     rawResponse?: any;
+    httpStatus?: number;
   };
   llmResponse?: {
     rawText?: string;
@@ -47,7 +48,7 @@ export class Scraper {
       // 生成 prompt
       const prompt = this.generatePrompt(options);
       
-      // 调用 OpenAI responses API (web_search_preview)
+      // 调用 OpenAI responses API（使用 web_search 工具）
       const openai = this.getOpenAI();
       const apiKey = process.env.OPENAI_API_KEY!;
       
@@ -56,13 +57,14 @@ export class Scraper {
         'https://api.openai.com/v1/responses',
         {
           model: 'gpt-4o-mini',
+          // 使用 web_search 工具（正式版），替代已下線的 web_search_preview
           tools: [
             {
-              type: 'web_search_preview',
+              type: 'web_search',
             },
           ],
           input: prompt,
-          max_tokens: 16384, // 增加輸出長度限制，避免內容被截斷
+          max_output_tokens: 16384, // 增加輸出長度限制，避免內容被截斷
         },
         {
           headers: {
@@ -191,9 +193,30 @@ export class Scraper {
 
       return result;
     } catch (error: any) {
+      // 強化錯誤回傳，包含 OpenAI 的詳細錯誤訊息
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        const data = error.response?.data as any;
+
+        const message =
+          data?.error?.message ||
+          data?.message ||
+          error.message ||
+          'Unknown error occurred';
+
+        return {
+          success: false,
+          error: message,
+          metadata: {
+            rawResponse: data,
+            httpStatus: status,
+          },
+        };
+      }
+
       return {
         success: false,
-        error: error.message || 'Unknown error occurred',
+        error: error?.message || 'Unknown error occurred',
       };
     }
   }

@@ -68,6 +68,7 @@ export async function DELETE(
       data: {
         isScheduled: false,
         scheduleType: null,
+        nextRun: null,
       },
     });
 

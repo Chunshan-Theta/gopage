@@ -4,11 +4,20 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(request: NextRequest) {
   try {
-    const { url, mode, prompt, targetFields } = await request.json();
+    const body = await request.json();
+    const { url, mode, prompt, targetFields } = body;
 
-    if (!url || !mode) {
+    // 詳細的驗證和錯誤信息
+    if (!url || typeof url !== 'string' || url.trim() === '') {
       return NextResponse.json(
-        { error: 'URL and mode are required' },
+        { error: 'URL is required and must be a non-empty string' },
+        { status: 400 }
+      );
+    }
+
+    if (!mode || !['single', 'list'].includes(mode)) {
+      return NextResponse.json(
+        { error: `Mode is required and must be either 'single' or 'list'. Received: ${mode}` },
         { status: 400 }
       );
     }

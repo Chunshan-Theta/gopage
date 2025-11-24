@@ -147,10 +147,21 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
   };
 
   const handlePreview = async () => {
-    if (!selectedMode) return;
+    if (!selectedMode) {
+      alert('請先選擇模式（單頁或清單）');
+      return;
+    }
+
+    if (!url || url.trim() === '') {
+      alert('URL 不能為空');
+      return;
+    }
 
     const finalPrompt = generatePrompt();
-    if (!finalPrompt.trim()) return;
+    if (!finalPrompt.trim()) {
+      alert('Prompt 不能為空');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -158,13 +169,21 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          url,
+          url: url.trim(),
           mode: selectedMode,
           prompt: finalPrompt.trim(),
         }),
       });
 
       const result = await response.json();
+      
+      if (!response.ok) {
+        // 處理 HTTP 錯誤狀態碼（400, 500 等）
+        const errorMessage = result.error || `Request failed with status code ${response.status}`;
+        alert(`預覽失敗: ${errorMessage}`);
+        return;
+      }
+
       if (result.success) {
         setPreviewData(result);
         // 保存预览创建的 task ID
@@ -172,11 +191,12 @@ ${fieldExamples || '"文章標題1","https://example.com/article1","2025/10/31"'
           setPreviewTaskId(result.taskId);
         }
       } else {
-        alert(`預覽失敗: ${result.error}`);
+        alert(`預覽失敗: ${result.error || '未知錯誤'}`);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Preview failed:', error);
-      alert('預覽失敗，請檢查網路連線');
+      const errorMessage = error.message || '請檢查網路連線';
+      alert(`預覽失敗: ${errorMessage}`);
     } finally {
       setLoading(false);
     }
