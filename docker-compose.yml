@@ -37,7 +37,7 @@ services:
         condition: service_healthy
     networks:
       - gopage-network
-    command: sh -c "npx prisma@5 migrate deploy && node server.js"
+    command: sh -c "npx prisma@5 db push --accept-data-loss && node server.js"
 
 networks:
   gopage-network:
