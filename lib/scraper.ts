@@ -58,8 +58,8 @@ export class Scraper {
       const response = await axios.post(
         'https://api.openai.com/v1/responses',
         {
-          model: 'gpt-4o-mini',
-          temperature: 0.01, // 與 API 設定保持一致，確保輸出穩定
+          model: 'gpt-5.1',
+          //temperature: 0.01, // 與 API 設定保持一致，確保輸出穩定
           // 使用 web_search 工具（正式版），替代已下線的 web_search_preview
           tools: [
             {
@@ -67,6 +67,7 @@ export class Scraper {
             },
           ],
           input: prompt,
+          reasoning: { effort: "low" },
           max_output_tokens: 16384, // 增加輸出長度限制，避免內容被截斷
         },
         {
